@@ -1,0 +1,70 @@
+{
+  "totalTests": 9,
+  "passed": 9,
+  "failed": 0,
+  "results": [
+    {
+      "test": "Fetch Agents Directory",
+      "method": "GET",
+      "endpoint": "/agents",
+      "status": "PASSED",
+      "error": null
+    },
+    {
+      "test": "Fetch Conversations",
+      "method": "GET",
+      "endpoint": "/conversations",
+      "status": "PASSED",
+      "error": null
+    },
+    {
+      "test": "Fetch Leads",
+      "method": "GET",
+      "endpoint": "/leads",
+      "status": "PASSED",
+      "error": null
+    },
+    {
+      "test": "Lead Analytics",
+      "method": "GET",
+      "endpoint": "/leads/analytics/dashboard",
+      "status": "PASSED",
+      "error": null
+    },
+    {
+      "test": "Fetch Followups",
+      "method": "GET",
+      "endpoint": "/followups",
+      "status": "PASSED",
+      "error": null
+    },
+    {
+      "test": "Create Manual Lead",
+      "method": "POST",
+      "endpoint": "/leads",
+      "status": "PASSED",
+      "error": null
+    },
+    {
+      "test": "Claim Lead",
+      "method": "POST",
+      "endpoint": "/leads/:id/claim",
+      "status": "PASSED",
+      "error": null
+    },
+    {
+      "test": "Convert Lead (Positive)",
+      "method": "POST",
+      "endpoint": "/leads/:id/convert",
+      "status": "PASSED",
+      "error": null
+    },
+    {
+      "test": "Complete Followup",
+      "method": "PUT",
+      "endpoint": "/followups/:id/status",
+      "status": "PASSED",
+      "error": null
+    }
+  ]
+}
