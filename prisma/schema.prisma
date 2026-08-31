@@ -109,10 +109,14 @@ model User {
   uploadedLeads Lead[] @relation("UploadedLeads")
   leadUploads   LeadUploadHistory[] @relation("LeadUploads")
 
+  approvalsRequested ApprovalRequest[] @relation("ApprovalsRequested")
+  approvalsReviewed  ApprovalRequest[] @relation("ApprovalsReviewed")
+
   organizationId String?   @db.Uuid
   organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
   userRoles     UserRoleAssignment[]
   sessions      Session[]
+  timelineEvents ClientTimelineEvent[]
 }
 
 model Agent {
@@ -200,6 +204,7 @@ model Customer {
 
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
+  timelineEvents   ClientTimelineEvent[]
 }
 
 model PlatformIdentity {
@@ -245,6 +250,17 @@ model Message {
   content        String
   status         String       // 'SENT', 'DELIVERED', 'READ'
   isAiSuggested  Boolean      @default(false)
+  
+  // Voice & Multimedia
+  attachmentUrl   String?
+  attachmentType  String?      // 'audio', 'image', 'document'
+  
+  // Voice Intelligence
+  transcript      String?      @db.Text
+  translation     String?      @db.Text
+  detectedLanguage String?
+  aiIntent        String?
+  aiResponse      String?      @db.Text
   
   createdAt      DateTime     @default(now())
 }
@@ -476,6 +492,26 @@ model CrmTask {
 }
 
 // ==========================================
+// APPROVAL MANAGEMENT MODELS
+// ==========================================
+
+model ApprovalRequest {
+  id          String   @id @default(uuid()) @db.Uuid
+  requesterId String   @db.Uuid
+  requester   User     @relation("ApprovalsRequested", fields: [requesterId], references: [id], onDelete: Cascade)
+  approverId  String?  @db.Uuid
+  approver    User?    @relation("ApprovalsReviewed", fields: [approverId], references: [id], onDelete: SetNull)
+  type        String   // 'DISCOUNT', 'REFUND', 'LEAD_MERGE'
+  status      String   @default("PENDING") // 'PENDING', 'APPROVED', 'REJECTED'
+  details     Json?    // JSON payload of the request (e.g., amount, reason)
+  notes       String?  // Notes from the approver
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  resolvedAt  DateTime?
+}
+
+// ==========================================
 // AUTOMATION ENGINE MODELS
 // ==========================================
 
@@ -676,6 +712,7 @@ model Lead {
   notifications     LeadNotification[]
   activities        Activity[]
   attachments       Attachment[]
+  timelineEvents    ClientTimelineEvent[]
 }
 
 model LeadFollowup {
@@ -862,5 +899,28 @@ model Attachment {
   lead        Lead?    @relation(fields: [leadId], references: [id], onDelete: Cascade)
   
   createdAt   DateTime @default(now())
+}
+
+model ClientTimelineEvent {
+  id            String   @id @default(uuid()) @db.Uuid
+  customerId    String?  @db.Uuid
+  customer      Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  leadId        String?  @db.Uuid
+  lead          Lead?    @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  
+  eventType     String   
+  title         String
+  description   String?
+  
+  userId        String?  @db.Uuid 
+  user          User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  department    String?
+  
+  communication String?  
+  status        String   
+  
+  metadata      Json?    
+
+  createdAt     DateTime @default(now())
 }
 
