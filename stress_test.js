@@ -1,13 +1,13 @@
 async function run() {
   console.log("=== STARTING STRESS TEST ===");
   console.log("Firing 100 concurrent requests to GET /api/v1/leads...");
-  
+
   const startTime = Date.now();
   const promises = [];
-  
+
   for (let i = 0; i < 100; i++) {
     promises.push(
-      fetch('http://localhost:4000/api/v1/leads')
+      fetch('https://060tzm8w-4000.inc1.devtunnels.ms/api/v1/leads')
         .then(res => res.status)
         .catch(err => 500)
     );

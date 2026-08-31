@@ -16,7 +16,7 @@ async function run() {
 
     console.log(`Created dummy lead ID: ${dummyLead.id}`);
 
-    const API_URL = 'http://localhost:4000/api/v1/leads/' + dummyLead.id + '/claim';
+    const API_URL = 'https://060tzm8w-4000.inc1.devtunnels.ms/api/v1/leads/' + dummyLead.id + '/claim';
 
     // 1.5 Get a real Agent ID to avoid FK constraint errors
     const realAgent = await prisma.agent.findFirst();
@@ -54,12 +54,12 @@ async function run() {
 
     const successes = results.filter(r => r.status === 200);
     const conflicts = results.filter(r => r.status === 409 || r.status === 400);
-    
+
     console.log("\n=== TEST RESULTS ===");
     console.log(`Total Requests: ${results.length}`);
     console.log(`Successes (200 OK): ${successes.length} (Expected: 1)`);
     console.log(`Conflicts (409/400): ${conflicts.length} (Expected: 9)`);
-    
+
     if (successes.length === 1) {
       console.log("✅ RACE CONDITION PREVENTED! Redis locking is working perfectly.");
       console.log(`Winning Agent: ${successes[0].agentId}`);

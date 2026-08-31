@@ -1,19 +1,7 @@
 const { Queue, Worker } = require('bullmq');
 const Redis = require('ioredis');
 
-// Setup Redis Connection
-const redisOptions = {
-  host: process.env.REDIS_HOST || '127.0.0.1',
-  port: process.env.REDIS_PORT ? parseInt(process.env.REDIS_PORT) : 6379,
-  password: process.env.REDIS_PASSWORD || undefined,
-  maxRetriesPerRequest: null // Required by BullMQ
-};
-
-const connection = process.env.REDIS_URL ? new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: null }) : new Redis(redisOptions);
-
-connection.on('error', (err) => {
-  console.error('[Redis ACD] Error:', err.message);
-});
+const connection = require('../redisClient');
 
 // ACD Queue Initialization
 const acdQueue = new Queue('acd-queue', { connection });

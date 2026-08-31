@@ -1,7 +1,7 @@
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 
-const API_BASE = 'http://localhost:4000/api/v1';
+const API_BASE = 'https://060tzm8w-4000.inc1.devtunnels.ms/api/v1';
 const report = {
   totalTests: 0,
   passed: 0,
@@ -132,7 +132,7 @@ async function runTests() {
       const followups = await prisma.leadFollowup.findMany({ where: { leadId: testLeadId } });
       if (followups.length > 0) {
         testFollowupId = followups[0].id;
-        
+
         // 9. Complete Followup
         try {
           const res = await fetch(`${API_BASE}/followups/${testFollowupId}/status`, {
@@ -163,7 +163,7 @@ async function runTests() {
     // Output raw report JSON to disk for the agent to parse and write to markdown
     const fs = require('fs');
     fs.writeFileSync('test_report.json', JSON.stringify(report, null, 2));
-    
+
     console.log(`\n=== SUITE COMPLETE ===`);
     console.log(`Passed: ${report.passed}/${report.totalTests}`);
     process.exit(0);

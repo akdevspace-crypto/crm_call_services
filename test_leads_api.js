@@ -14,7 +14,7 @@ async function run() {
 
     // 1. Create a lead manually via API
     console.log("1. Testing Manual Lead Creation...");
-    const createRes = await fetch('http://localhost:4000/api/v1/leads', {
+    const createRes = await fetch('https://060tzm8w-4000.inc1.devtunnels.ms/api/v1/leads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -35,7 +35,7 @@ async function run() {
 
     // 2. Test Conversion (Positive)
     console.log("2. Testing Lead Conversion (Positive)...");
-    const convertRes = await fetch(`http://localhost:4000/api/v1/leads/${leadId}/convert`, {
+    const convertRes = await fetch(`https://060tzm8w-4000.inc1.devtunnels.ms/api/v1/leads/${leadId}/convert`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -46,7 +46,7 @@ async function run() {
         appointmentPurpose: 'Test Followup'
       })
     });
-    
+
     const converted = await convertRes.json();
     if (converted.sentiment !== 'POSITIVE') throw new Error("Conversion failed to return POSITIVE");
     console.log("✅ Lead Converted:", converted.lead.status);
@@ -62,7 +62,7 @@ async function run() {
     await prisma.leadConversionLog.deleteMany({ where: { leadId } });
     await prisma.lead.delete({ where: { id: leadId } });
     console.log("✅ Cleanup successful.");
-    
+
     console.log("=== API TESTS PASSED ===");
   } catch (err) {
     console.error("❌ TEST FAILED:", err.message);

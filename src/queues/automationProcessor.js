@@ -2,18 +2,7 @@ const { Queue, Worker } = require('bullmq');
 const Redis = require('ioredis');
 const prisma = require('../prisma');
 
-const redisOptions = {
-  host: process.env.REDIS_HOST || '127.0.0.1',
-  port: process.env.REDIS_PORT ? parseInt(process.env.REDIS_PORT) : 6379,
-  password: process.env.REDIS_PASSWORD || undefined,
-  maxRetriesPerRequest: null
-};
-
-const connection = process.env.REDIS_URL ? new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: null }) : new Redis(redisOptions);
-
-connection.on('error', (err) => {
-  console.error('[Redis Automation] Error:', err.message);
-});
+const connection = require('../redisClient');
 
 const automationQueue = new Queue('automation-queue', { connection });
 

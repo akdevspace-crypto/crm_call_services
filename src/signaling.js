@@ -1,9 +1,4 @@
-const Redis = require('ioredis');
-const redis = new Redis(process.env.REDIS_URL || 'redis://localhost:6379');
-
-redis.on('error', (err) => {
-  console.error('[Redis Signaling] Error:', err.message);
-});
+const redis = require('./redisClient');
 
 // Helper to interact with Redis for agents
 const redisKey = (id) => `agent:${id}`;
@@ -93,103 +88,23 @@ function setupSignaling(io) {
     });
 
     // ==========================================
-    // MEDIASOUP SFU SIGNALING
+    // PURE WEBRTC P2P SIGNALING
     // ==========================================
-    const { getRouterRtpCapabilities, createWebRtcTransport, startRecording, stopRecordingAndUpload, getRouter } = require('./mediasoup');
     const prisma = require('./prisma');
 
-    socket.on('getRouterRtpCapabilities', async (data, callback) => {
-      try {
-        const capabilities = await getRouterRtpCapabilities();
-        callback({ capabilities });
-      } catch (err) {
-        callback({ error: err.message });
-      }
+    socket.on('webrtc_offer', (data) => {
+      // data contains: callSid, offer, agentId
+      socket.broadcast.emit('webrtc_offer', data);
     });
 
-    socket.on('createWebRtcTransport', async (data, callback) => {
-      try {
-        const transport = await createWebRtcTransport();
-        
-        // Store transport in a global state if needed, but for simplicity, 
-        // we can attach it to the socket object temporarily
-        if (!socket.transports) socket.transports = new Map();
-        socket.transports.set(transport.id, transport);
-
-        callback({
-          params: {
-            id: transport.id,
-            iceParameters: transport.iceParameters,
-            iceCandidates: transport.iceCandidates,
-            dtlsParameters: transport.dtlsParameters
-          }
-        });
-      } catch (err) {
-        callback({ error: err.message });
-      }
+    socket.on('webrtc_answer', (data) => {
+      // data contains: callSid, answer, agentId
+      socket.broadcast.emit('webrtc_answer', data);
     });
 
-    socket.on('connectWebRtcTransport', async ({ transportId, dtlsParameters }, callback) => {
-      try {
-        const transport = socket.transports.get(transportId);
-        if (!transport) throw new Error(`Transport ${transportId} not found`);
-        await transport.connect({ dtlsParameters });
-        callback({ connected: true });
-      } catch (err) {
-        callback({ error: err.message });
-      }
-    });
-
-    socket.on('produce', async ({ transportId, kind, rtpParameters, callSid }, callback) => {
-      try {
-        const transport = socket.transports.get(transportId);
-        if (!transport) throw new Error(`Transport ${transportId} not found`);
-        const producer = await transport.produce({ kind, rtpParameters });
-        
-        if (!socket.producers) socket.producers = new Map();
-        socket.producers.set(producer.id, producer);
-
-        // Start recording as soon as someone produces audio
-        if (kind === 'audio') {
-          await startRecording(callSid, producer);
-        }
-
-        // Notify other peer in the room that a new producer is available
-        socket.broadcast.emit('newProducer', { producerId: producer.id, callSid });
-
-        callback({ id: producer.id });
-      } catch (err) {
-        callback({ error: err.message });
-      }
-    });
-
-    socket.on('consume', async ({ transportId, producerId, rtpCapabilities }, callback) => {
-      try {
-        const router = getRouter();
-        if (!router.canConsume({ producerId, rtpCapabilities })) {
-          throw new Error('Cannot consume');
-        }
-        const transport = socket.transports.get(transportId);
-        const consumer = await transport.consume({
-          producerId,
-          rtpCapabilities,
-          paused: false,
-        });
-
-        if (!socket.consumers) socket.consumers = new Map();
-        socket.consumers.set(consumer.id, consumer);
-
-        callback({
-          params: {
-            id: consumer.id,
-            producerId,
-            kind: consumer.kind,
-            rtpParameters: consumer.rtpParameters,
-          }
-        });
-      } catch (err) {
-        callback({ error: err.message });
-      }
+    socket.on('webrtc_ice_candidate', (data) => {
+      // data contains: callSid, candidate, agentId
+      socket.broadcast.emit('webrtc_ice_candidate', data);
     });
 
     socket.on('endCall', async (data) => {
@@ -197,8 +112,8 @@ function setupSignaling(io) {
       io.emit('callEnded', data);
       
       try {
-        // Stop recording and upload
-        const recordingUrl = await stopRecordingAndUpload(data.callSid);
+        // Since we removed Mediasoup, server-side recording is no longer available.
+        const recordingUrl = null;
         
         // Run AI Summary for all external calls (Inbound & Outbound) if recording is available
         const isInternal = data.category === 'Internal';

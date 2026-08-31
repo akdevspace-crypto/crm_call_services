@@ -4,16 +4,7 @@ const Redis = require('ioredis');
 const prisma = require('../prisma');
 const router = express.Router();
 
-const redisConnection = process.env.REDIS_URL 
-  ? new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: null }) 
-  : new Redis({
-      host: process.env.REDIS_HOST || '127.0.0.1',
-      port: process.env.REDIS_PORT || 6379,
-    });
-
-redisConnection.on('error', (err) => {
-  console.error('[Redis Followups] Error:', err.message);
-});
+const redisConnection = require('../redisClient');
 
 // Connect to Reminder Queue
 const reminderQueue = new Queue('reminderQueue', { connection: redisConnection });

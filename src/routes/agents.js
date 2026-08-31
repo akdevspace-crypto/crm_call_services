@@ -10,12 +10,7 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://aws-1-ap-so
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || 'dummy_key';
 const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-const Redis = require('ioredis');
-const redis = new Redis(process.env.REDIS_URL || 'redis://localhost:6379');
-
-redis.on('error', (err) => {
-  console.error('[Redis Agents] Error:', err.message);
-});
+const redis = require('../redisClient');
 
 // GET all agents
 router.get('/', async (req, res) => {

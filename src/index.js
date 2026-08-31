@@ -26,7 +26,7 @@ app.use(express.urlencoded({ extended: true })); // Exotel sends form-urlencoded
 // ==========================================
 app.all('/exotel/incoming', async (req, res) => {
   try {
-    const url = new URL('http://localhost:3005/exotel/incoming');
+    const url = new URL('https://060tzm8w-3005.inc1.devtunnels.ms/exotel/incoming');
     if (req.method === 'GET' && Object.keys(req.query).length > 0) {
       url.search = new URLSearchParams(req.query).toString();
     }
@@ -52,7 +52,7 @@ app.all('/exotel/incoming', async (req, res) => {
 
 app.all('/exotel/status', async (req, res) => {
   try {
-    const url = new URL('http://localhost:3005/exotel/status');
+    const url = new URL('https://060tzm8w-3005.inc1.devtunnels.ms/exotel/status');
     if (req.method === 'GET' && Object.keys(req.query).length > 0) {
       url.search = new URLSearchParams(req.query).toString();
     }
@@ -86,13 +86,10 @@ app.set("io", io);
 
 const prisma = require('./prisma');
 
-const { initMediasoup } = require('./mediasoup');
 const { analyzeAndSaveConversation } = require('./ai-gemini');
 
 // Setup WebRTC and Agent Status Signaling
-initMediasoup().then(() => {
-  setupSignaling(io);
-}).catch(console.error);
+setupSignaling(io);
 
 // Setup Email Imap Listener
 const { startEmailListener } = require('./email');
@@ -579,16 +576,37 @@ app.post('/webhooks/whatsapp', async (req, res) => {
   console.log("WHATSAPP MESSAGE RECEIVED");
 
   const fromNumber = req.body.From; // format: 'whatsapp:+1234567890'
-  const bodyText = req.body.Body;
+  const bodyText = req.body.Body || '';
   const profileName = req.body.ProfileName || 'WhatsApp User';
+  const numMedia = parseInt(req.body.NumMedia || '0');
+  
+  let attachmentUrl = null;
+  let attachmentType = null;
+
+  if (numMedia > 0) {
+    const mediaUrl = req.body.MediaUrl0;
+    const mediaContentType = req.body.MediaContentType0;
+    if (mediaContentType && mediaContentType.startsWith('audio/')) {
+      attachmentUrl = mediaUrl;
+      attachmentType = 'audio';
+    } else if (mediaContentType && mediaContentType.startsWith('image/')) {
+      attachmentUrl = mediaUrl;
+      attachmentType = 'image';
+    } else {
+      attachmentUrl = mediaUrl;
+      attachmentType = 'file';
+    }
+  }
 
   const messageData = {
     from: fromNumber,
     body: bodyText,
     profile: profileName,
+    attachmentUrl,
+    attachmentType,
     timestamp: new Date(),
   };
-  console.log(messageData);
+  console.log("Parsed Message:", messageData);
 
   try {
     // 1. Find or create Customer
@@ -623,7 +641,9 @@ app.post('/webhooks/whatsapp', async (req, res) => {
       data: {
         conversationId: conversation.id,
         senderType: 'CUSTOMER',
-        content: bodyText,
+        content: attachmentType === 'audio' ? 'Voice Message' : bodyText,
+        attachmentUrl: attachmentUrl,
+        attachmentType: attachmentType,
         status: 'DELIVERED'
       }
     });
@@ -638,7 +658,33 @@ app.post('/webhooks/whatsapp', async (req, res) => {
     // 5. Broadcast to CRM UI
     // Standard event
     io.emit('new_message', { conversationId: conversation.id, message: savedMessage });
-    analyzeAndSaveConversation(conversation.id, io).catch(console.error);
+    
+    // If it's an audio message, trigger the NestJS Voice Assistant pipeline
+    if (attachmentType === 'audio') {
+      try {
+        // Automatically inject the "Please wait" holding message
+        const waitMessage = await prisma.message.create({
+          data: {
+            conversationId: conversation.id,
+            senderType: 'SYSTEM',
+            content: "Thank you for your voice message. I'm analysing it now. Please wait a moment.",
+            status: 'DELIVERED'
+          }
+        });
+        io.emit('new_message', { conversationId: conversation.id, message: waitMessage });
+
+        fetch(`https://060tzm8w-3005.inc1.devtunnels.ms/omnichannel/mock-voice-message`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ conversationId: conversation.id, audioUrl: attachmentUrl })
+        }).catch(err => console.error('Failed to trigger NestJS Voice Assistant:', err));
+      } catch (err) {
+        console.error('Failed to trigger voice AI:', err);
+      }
+    } else {
+      // Only do standard AI text analysis if not audio
+      analyzeAndSaveConversation(conversation.id, io).catch(console.error);
+    }
 
     // Requested specific event for WhatsApp
     io.emit('newWhatsAppMessage', {
@@ -822,7 +868,14 @@ app.get('/api/v1/conversations/:id/messages', async (req, res) => {
       content: m.content,
       timestamp: m.createdAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       status: m.status.toLowerCase(),
-      aiSuggested: m.isAiSuggested
+      aiSuggested: m.isAiSuggested,
+      isAiSuggested: m.isAiSuggested,
+      attachmentType: m.attachmentType,
+      attachmentUrl: m.attachmentUrl,
+      transcript: m.transcript,
+      translation: m.translation,
+      detectedLanguage: m.detectedLanguage,
+      aiIntent: m.aiIntent
     }));
 
     res.json(formatted);

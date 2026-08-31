@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const prisma = require('../prisma');
 const { enqueueInstagramEnrichment } = require('../queues/instagramEnrichment');
+const { analyzeVoiceMessage, analyzeDocument } = require('../ai');
 
 const VERIFY_TOKEN = process.env.META_VERIFY_TOKEN || 'my_instagram_verify_token';
 
@@ -54,10 +55,22 @@ router.post(['/webhook', '/webhooks/meta'], async (req, res) => {
             const senderId = webhookEvent.sender.id;
             const recipientId = webhookEvent.recipient.id;
             const messageObj = webhookEvent.message;
-            const text = messageObj.text || '[Attachment/Media]';
+            let text = messageObj.text || '';
             const messageId = messageObj.mid;
             const timestamp = webhookEvent.timestamp || Date.now();
             
+            let attachmentType = null;
+            let attachmentUrl = null;
+            
+            if (messageObj.attachments && messageObj.attachments.length > 0) {
+              const attachment = messageObj.attachments[0];
+              attachmentType = attachment.type; // 'audio', 'image', 'video', 'file'
+              attachmentUrl = attachment.payload?.url || null;
+              if (!text) {
+                text = '[Attachment/Media]';
+              }
+            }
+
             const platform = body.object === 'instagram' ? 'INSTAGRAM' : 'MESSENGER';
             
             // Ignore echoes (messages sent by our own page/app)
@@ -66,7 +79,7 @@ router.post(['/webhook', '/webhooks/meta'], async (req, res) => {
               continue;
             }
 
-            console.log(`[Meta ${platform}] Received message from ${senderId}: ${text}`);
+            console.log(`[Meta ${platform}] Received message from ${senderId}: ${text} (Type: ${attachmentType})`);
             
             // Strictly use the Postgres ENUM (INSTAGRAM or MESSENGER)
             const channelStr = platform;
@@ -118,14 +131,15 @@ router.post(['/webhook', '/webhooks/meta'], async (req, res) => {
               console.log(`[DB] Created new conversation: ${conversation.id}`);
             }
 
-            // 4. Check for duplicate message (using mid if possible, but our schema doesn't have a mid column yet)
-            // So we just save it
-            const savedMessage = await prisma.message.create({
+            // 4. Save Message
+            let savedMessage = await prisma.message.create({
               data: {
                 conversationId: conversation.id,
                 senderType: 'CUSTOMER',
                 content: text,
-                status: 'DELIVERED'
+                status: 'DELIVERED',
+                attachmentType: attachmentType,
+                attachmentUrl: attachmentUrl
               }
             });
 
@@ -160,6 +174,120 @@ router.post(['/webhook', '/webhooks/meta'], async (req, res) => {
                 console.log('📡 => Emitting Socket.io event: new_messenger_message');
                 io.emit('new_messenger_message', socketPayload);
               }
+            }
+
+            // Voice Processing (Background Task)
+            if (attachmentType === 'audio' || attachmentType === 'voice') {
+              (async () => {
+                try {
+                  console.log(`[Meta Webhook] Triggering async voice processing for ${savedMessage.id}`);
+                  
+                  // 1. Send immediate automated reply
+                  let systemMsg = await prisma.message.create({
+                    data: {
+                      conversationId: conversation.id,
+                      senderType: 'SYSTEM',
+                      content: "Thank you for your voice message. I'm analysing it now. Please wait a moment.",
+                      status: 'SENT'
+                    }
+                  });
+                  if (io) {
+                    io.emit('new_message', { conversation: updatedConv, message: systemMsg, customer: customer });
+                  }
+                  
+                  // 2. Process audio with Gemini
+                  const analysis = await analyzeVoiceMessage(attachmentUrl);
+                  
+                  // 3. Update original message with transcription
+                  savedMessage = await prisma.message.update({
+                    where: { id: savedMessage.id },
+                    data: {
+                      transcript: analysis.transcript,
+                      translation: analysis.translation,
+                      detectedLanguage: analysis.detectedLanguage,
+                      aiIntent: analysis.aiIntent,
+                      aiResponse: analysis.aiResponse
+                    }
+                  });
+                  if (io) {
+                    io.emit('new_message', { conversation: updatedConv, message: savedMessage, customer: customer });
+                  }
+                  
+                  // 4. Send AI Suggested Reply
+                  if (analysis.aiResponse) {
+                    let aiSuggestedMsg = await prisma.message.create({
+                      data: {
+                        conversationId: conversation.id,
+                        senderType: 'SYSTEM',
+                        content: analysis.aiResponse,
+                        status: 'SENT',
+                        isAiSuggested: true
+                      }
+                    });
+                    if (io) {
+                      io.emit('new_message', { conversation: updatedConv, message: aiSuggestedMsg, customer: customer });
+                    }
+                  }
+                } catch (error) {
+                  console.error('[Meta Webhook] Voice processing failed:', error);
+                }
+              })();
+            } else if (attachmentType === 'image' || attachmentType === 'file') {
+              // Document Processing (Background Task)
+              (async () => {
+                try {
+                  console.log(`[Meta Webhook] Triggering async document processing for ${savedMessage.id}`);
+                  
+                  // 1. Send immediate automated reply
+                  let systemMsg = await prisma.message.create({
+                    data: {
+                      conversationId: conversation.id,
+                      senderType: 'SYSTEM',
+                      content: "Thank you for the document. I'm scanning it now. Please wait a moment.",
+                      status: 'SENT'
+                    }
+                  });
+                  if (io) {
+                    io.emit('new_message', { conversation: updatedConv, message: systemMsg, customer: customer });
+                  }
+                  
+                  // 2. Process document with Gemini Vision
+                  const analysis = await analyzeDocument(attachmentUrl, attachmentType);
+                  
+                  // 3. Update original message with extracted data
+                  savedMessage = await prisma.message.update({
+                    where: { id: savedMessage.id },
+                    data: {
+                      transcript: analysis.transcript,
+                      translation: analysis.translation,
+                      detectedLanguage: analysis.detectedLanguage,
+                      aiIntent: analysis.aiIntent,
+                      aiResponse: analysis.aiResponse
+                    }
+                  });
+                  if (io) {
+                    io.emit('new_message', { conversation: updatedConv, message: savedMessage, customer: customer });
+                  }
+                  
+                  // 4. Send AI Suggested Reply based on the document
+                  if (analysis.aiResponse) {
+                    let aiSuggestedMsg = await prisma.message.create({
+                      data: {
+                        conversationId: conversation.id,
+                        senderType: 'SYSTEM',
+                        content: analysis.aiResponse,
+                        status: 'SENT',
+                        isAiSuggested: true
+                      }
+                    });
+                    if (io) {
+                      io.emit('new_message', { conversation: updatedConv, message: aiSuggestedMsg, customer: customer });
+                    }
+                  }
+                } catch (error) {
+                  console.error('[Meta Webhook] Document processing failed:', error);
+                }
+              })();
             }
           }
         }

@@ -1,23 +1,11 @@
 const express = require('express');
 const multer = require('multer');
 const xlsx = require('xlsx');
-const Redis = require('ioredis');
+const redisConnection = require('../redisClient');
 
 const prisma = require('../prisma');
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage() });
-
-// Connect to Redis for distributed locks
-const redisConnection = process.env.REDIS_URL 
-  ? new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: null }) 
-  : new Redis({
-      host: process.env.REDIS_HOST || '127.0.0.1',
-      port: process.env.REDIS_PORT || 6379,
-    });
-
-redisConnection.on('error', (err) => {
-  console.error('[Redis Leads] Error:', err.message);
-});
 
 // POST /api/v1/leads/upload (Super Admin / Admin)
 router.post('/upload', upload.single('file'), async (req, res) => {
